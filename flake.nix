@@ -232,12 +232,18 @@
           # Build scripts (build.rs binaries) are compiled and linked for the
           # darwin host arch. On macOS 14+ libiconv ships only inside the
           # Apple SDKs (not /usr/lib), so a bare `cc -liconv` from the Nix
-          # sandbox can't find it. Add Nix's libiconv to RUSTFLAGS for the
-          # darwin host targets only -- iOS cross-compile targets must NOT
-          # see this lib path because Nix's libiconv is darwin Mach-O and
-          # would mismatch the iOS arch.
-          CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS = "-L${pkgs.libiconv}/lib";
-          CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS = "-L${pkgs.libiconv}/lib";
+          # sandbox can't find it.
+          #
+          # LIBRARY_PATH is read by ld directly, so the host link picks up
+          # Nix's libiconv. iOS cross-compile linker invocations also see
+          # this path but harmlessly skip the wrong-arch Mach-O lib (with a
+          # warning) and resolve via -isysroot to the iPhoneOS SDK's iconv.
+          #
+          # CARGO_TARGET_<HOST>_RUSTFLAGS would seem like the cleaner knob
+          # but cargo doesn't apply target-specific rustflags to host-side
+          # build-script compilation during cross-compile (see cargo issue
+          # #3349); LIBRARY_PATH bypasses cargo entirely.
+          LIBRARY_PATH = "${pkgs.libiconv}/lib";
           # Per-target compilers route through xcrun (set in preBuild below).
           # See iosShellHook in fedimint-sdk's flake.nix for the original recipe.
           preBuild = ''
